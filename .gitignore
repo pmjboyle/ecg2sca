@@ -49,3 +49,6 @@ venv.bak/
 
 # Custom temporary files
 /tmp/
+
+# Downloaded model weights
+models/encoder_median.h5

@@ -14,6 +14,7 @@ from .predict import (
     run_batch,
     run_batch_csv,
 )
+from .downloader import download_encoder
 
 os.environ["TF_CPP_MIN_LOG_LEVEL"] = "3"
 warnings.filterwarnings("ignore")
@@ -29,6 +30,7 @@ log = logging.getLogger("ecg2sca")
 PACKAGE_ROOT = Path(__file__).resolve().parent.parent
 DEFAULT_ENCODER_PATH = str(PACKAGE_ROOT / "models" / "encoder_median.h5")
 DEFAULT_BUNDLE_PATH = str(PACKAGE_ROOT / "models" / "lasso_logreg_bundle.joblib")
+ENCODER_DOWNLOAD_URL = "https://media.githubusercontent.com/media/broadinstitute/ml4h/master/model_zoo/ECG_PheWAS/encoder_median.h5"
 
 def self_test(encoder_path: str, bundle_path: str, run_encoder: bool = False) -> dict:
     """
@@ -53,13 +55,22 @@ def self_test(encoder_path: str, bundle_path: str, run_encoder: bool = False) ->
     except Exception as e:
         results["tensorflow_addons"] = f"NOT_INSTALLED: {e}"
 
-    if run_encoder and results.get("encoder_file_exists"):
-        try:
-            enc = load_encoder(encoder_path)
-            results["encoder_input_shape"] = getattr(enc, "input_shape", None)
-            results["encoder_output_shape"] = getattr(enc, "output_shape", None)
-        except Exception as e:
-            results["encoder_load_error"] = str(e)
+    if run_encoder:
+        if not results.get("encoder_file_exists"):
+            log.info(f"VAE encoder weights missing for self_test. Downloading to {encoder_path}...")
+            try:
+                download_encoder(ENCODER_DOWNLOAD_URL, encoder_path)
+                results["encoder_file_exists"] = os.path.isfile(encoder_path)
+            except Exception as e:
+                results["encoder_download_error"] = f"DOWNLOAD_FAILED: {e}"
+
+        if results.get("encoder_file_exists"):
+            try:
+                enc = load_encoder(encoder_path)
+                results["encoder_input_shape"] = getattr(enc, "input_shape", None)
+                results["encoder_output_shape"] = getattr(enc, "output_shape", None)
+            except Exception as e:
+                results["encoder_load_error"] = str(e)
 
     return results
 
@@ -136,6 +147,19 @@ Examples:
     if not args.output_csv:
         parser.error("--output_csv is required unless using --self_test")
 
+    if not args.input_file and not args.input_dir:
+        parser.error("Either --input_file or --input_dir must be specified unless using --self_test")
+
+    # Check and download encoder weights if missing
+    if not os.path.exists(args.encoder_path):
+        if args.encoder_path == DEFAULT_ENCODER_PATH or not os.path.isdir(args.encoder_path):
+            log.info(f"VAE encoder weights not found locally. Downloading to {args.encoder_path}...")
+            try:
+                download_encoder(ENCODER_DOWNLOAD_URL, args.encoder_path)
+            except Exception as e:
+                log.error(f"Could not retrieve VAE encoder weights: {e}")
+                sys.exit(1)
+
     if args.input_file:
         if not os.path.isfile(args.input_file):
             log.error(f"File not found: {args.input_file}")
@@ -144,7 +168,7 @@ Examples:
         paths = [args.input_file]
 
     else:
-        if not args.input_dir or not os.path.isdir(args.input_dir):
+        if not os.path.isdir(args.input_dir):
             log.error(f"Directory not found: {args.input_dir}")
             sys.exit(1)
 
@@ -196,6 +220,16 @@ Examples:
             thresholds,
         )
         df_results = pd.concat([df_results, df_csv], ignore_index=True)
+
+    # Calculate threshold flagging columns
+    if not df_results.empty and "sca_risk_score" in df_results.columns:
+        for thr_name, thr_val in thresholds.items():
+            col = f"flagged_{thr_name.replace(' ', '_').lower()}"
+            df_results[col] = np.where(
+                df_results["sca_risk_score"].isna(),
+                np.nan,
+                (df_results["sca_risk_score"] >= thr_val).astype(float)
+            )
 
     output_dir = os.path.dirname(os.path.abspath(args.output_csv))
     if output_dir:

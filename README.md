@@ -235,14 +235,18 @@ chmod +x bin/ecg2sca
 ./bin/ecg2sca --help
 ```
 
-## Models included in this repository
+## Models and Automatic Downloads
 
-The repository contains a `models/` directory with the VAE encoder and classifier bundle tracked via Git LFS:
+The classifier weights and thresholds are stored in the repository:
+- `models/lasso_logreg_bundle.joblib` — Classifier bundle (scaler, feature names, thresholds, ~23 KB).
 
-- `models/encoder_median.h5` — VAE encoder (256-dim embedding)
-- `models/lasso_logreg_bundle.joblib` — classifier bundle (scaler, feature names, thresholds)
+The VAE encoder weights file (`encoder_median.h5`, ~22 MB) is **not** hosted in this repository to comply with licensing terms and keep the project lightweight. Instead, the CLI will **automatically download** the encoder weights from the Broad Institute's official repository when you run the tool for the first time (or when you run `--self_test --run_encoder_load`).
 
-By default the CLI will use these repo-local paths. To explicitly point to model files elsewhere, pass `--encoder_path` and `--bundle_path`.
+By default, the CLI will use these locations:
+- `models/encoder_median.h5` (dynamically downloaded on first run)
+- `models/lasso_logreg_bundle.joblib` (pre-bundled)
+
+To explicitly point to model files located elsewhere, pass `--encoder_path` and `--bundle_path`.
 
 ## Example: Run prediction on a single XML file (using repo-local weights)
 
@@ -351,5 +355,16 @@ The LFS‑tracked binary is the recommended way for distribution, as it avoids t
 ## 🤝 Contributing
 Feel free to open merge requests on the internal GitLab repo.  Please keep the lock file up‑to‑date and follow the existing coding style.
 
+---
+
+## 📄 Attribution & Licensing
+
+The VAE encoder weights file (`encoder_median.h5`) is sourced from the [Broad Institute's ML4H repository](https://github.com/broadinstitute/ml4h) which is licensed under the **GNU General Public License v3.0 (GPL-3.0)**. 
+- Original repository: [broadinstitute/ml4h](https://github.com/broadinstitute/ml4h)
+- Original path in ML4H: `model_zoo/ECG_PheWAS/`
+
+We gratefully attribute the VAE encoder weights and architecture to the original ECG-PheWAS researchers and the Broad Institute ML4H team.
+
+---
 
 Happy predicting! 🎉
